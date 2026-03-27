@@ -1,0 +1,14 @@
+# Secrets et variables sensibles
+*.tfvars
+.env
+secrets/
+
+# Fichiers Terraform générés
+.terraform/
+*.tfstate
+*.tfstate.backup
+.terraform.lock.hcl
+
+# Fichiers système
+.DS_Store
+*.log
