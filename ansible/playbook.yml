@@ -1,0 +1,119 @@
+---
+# Playbook de configuration du serveur LocaDjelo
+# Ce playbook configure automatiquement le serveur de production
+# Compétences couvertes : BC01-CP2 (déploiement infra) + BC01-CP3 (sécurisation)
+
+- name: Configuration du serveur LocaDjelo
+  hosts: production
+  become: yes
+
+  tasks:
+    # =============================================
+    # 1. MISE À JOUR DU SYSTÈME
+    # =============================================
+    - name: Mettre à jour la liste des paquets
+      apt:
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Mettre à jour tous les paquets installés
+      apt:
+        upgrade: dist
+        autoremove: yes
+
+    # =============================================
+    # 2. INSTALLATION DES DÉPENDANCES DE BASE
+    # =============================================
+    - name: Installer les paquets prérequis
+      apt:
+        name:
+          - apt-transport-https
+          - ca-certificates
+          - curl
+          - gnupg
+          - lsb-release
+          - ufw
+          - fail2ban
+          - git
+          - unzip
+        state: present
+
+    # =============================================
+    # 3. INSTALLATION DE DOCKER
+    # =============================================
+    - name: Ajouter la clé GPG officielle de Docker
+      shell: |
+        curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg
+      args:
+        creates: /usr/share/keyrings/docker-archive-keyring.gpg
+
+    - name: Ajouter le dépôt Docker
+      shell: |
+        echo "deb [arch=amd64 signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" > /etc/apt/sources.list.d/docker.list
+      args:
+        creates: /etc/apt/sources.list.d/docker.list
+
+    - name: Installer Docker Engine
+      apt:
+        update_cache: yes
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-compose-plugin
+        state: present
+
+    - name: Démarrer et activer Docker
+      systemd:
+        name: docker
+        state: started
+        enabled: yes
+
+    # =============================================
+    # 4. SÉCURISATION - PARE-FEU UFW
+    # (Recommandation ANSSI : filtrer les ports)
+    # =============================================
+    - name: Autoriser SSH (port 22)
+      ufw:
+        rule: allow
+        port: '22'
+        proto: tcp
+
+    - name: Autoriser HTTP (port 80)
+      ufw:
+        rule: allow
+        port: '80'
+        proto: tcp
+
+    - name: Autoriser HTTPS (port 443)
+      ufw:
+        rule: allow
+        port: '443'
+        proto: tcp
+
+    - name: Activer le pare-feu UFW
+      ufw:
+        state: enabled
+        policy: deny
+
+    # =============================================
+    # 5. SÉCURISATION - SSH (Recommandation ANSSI)
+    # =============================================
+    - name: Désactiver l'authentification par mot de passe SSH
+      lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^#?PasswordAuthentication'
+        line: 'PasswordAuthentication no'
+        state: present
+
+    - name: Désactiver la connexion root par mot de passe
+      lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^#?PermitRootLogin'
+        line: 'PermitRootLogin prohibit-password'
+        state: present
+
+    - name: Redémarrer le service SSH
+      systemd:
+        name: sshd
+        state: restarted
