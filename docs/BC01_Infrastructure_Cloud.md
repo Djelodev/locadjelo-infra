@@ -81,7 +81,7 @@ Le choix de Scaleway comme fournisseur cloud se justifie par plusieurs critères
 ### 2.4. Organisation du code source
 
 Le code d'infrastructure est versionné sur GitHub et organisé comme suit :
-
+```
 locadjelo-infra/
 ├── terraform/          # Fichiers Terraform (provisionnement Scaleway)
 │   ├── providers.tf    # Configuration du provider Scaleway
@@ -97,6 +97,7 @@ locadjelo-infra/
 │   ├── architecture.md  # Description de l'architecture
 │   └── BC01_Infrastructure_Cloud.md # Ce document
 └── README.md           # Présentation du projet
+```
 
 
 ---
