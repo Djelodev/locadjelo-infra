@@ -223,7 +223,7 @@ transforme un script de déploiement en outil d'exploitation.
 
 ## Auteur
 
-**Ange IRIE BI** — Master 1 Systèmes, Réseaux & Cloud Computing (ESGI Toulouse)
+**Ange IRIE BI** - Master 1 Systèmes, Réseaux & Cloud Computing (ESGI Toulouse)
 Recherche une alternance de 2 ans en Cloud / DevOps / Systèmes à partir de septembre 2026.
 
 [LinkedIn](https://linkedin.com/in/angeiriebi) · [GitHub](https://github.com/Djelodev) · iriebiange01@gmail.com
