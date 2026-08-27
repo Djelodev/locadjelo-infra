@@ -6,9 +6,12 @@
 ![Ansible](https://img.shields.io/badge/Ansible-EE0000?style=flat&logo=ansible&logoColor=white)
 ![Scaleway](https://img.shields.io/badge/Scaleway-4F0599?style=flat&logo=scaleway&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat&logo=docker&logoColor=white)
-![Kubernetes](https://img.shields.io/badge/K3s-FFC61C?style=flat&logo=k3s&logoColor=black)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu%20Server%2022.04-E95420?style=flat&logo=ubuntu&logoColor=white)
-![Prometheus](https://img.shields.io/badge/Prometheus-E6522C?style=flat&logo=prometheus&logoColor=white)
+![Bash](https://img.shields.io/badge/Bash-4EAA25?style=flat&logo=gnubash&logoColor=white)
+
+> 🔗 **Dépôt lié** — ce dépôt provisionne et durcit le serveur.
+> L'application, sa conteneurisation, ses manifests Kubernetes, son pipeline CI/CD et sa
+> stack de supervision se trouvent dans **[locadjelo-app](https://github.com/Djelodev/locadjelo-app)**.
 
 ---
 
@@ -24,43 +27,22 @@ Résultat : un déploiement complet passe de **plusieurs heures de travail manue
 
 ```mermaid
 flowchart TB
-    subgraph LOCAL["Poste de travail"]
-        TF["Terraform<br/><i>provisionnement</i>"]
-        AN["Ansible<br/><i>configuration</i>"]
+    TF["Terraform<br>provisionnement"]
+    AN["Ansible<br>14 taches idempotentes"]
+
+    subgraph SCW["Scaleway - Production"]
+        SRV["Instance Ubuntu Server 22.04<br>+ IP publique"]
+        SEC["Durcissement ANSSI<br>UFW 3 ports - SSH par cle - Fail2ban"]
+        DCK["Docker Engine"]
     end
 
-    subgraph SCW["Scaleway — Production"]
-        IP["IP publique"]
-        SRV["Instance Ubuntu Server 22.04"]
+    APP["locadjelo-app<br>conteneurs, K3s, CI-CD, supervision"]
 
-        subgraph SEC["Durcissement ANSSI"]
-            UFW["UFW — 3 ports<br/>22 / 80 / 443"]
-            SSH["SSH par clé uniquement<br/>PasswordAuthentication no"]
-            F2B["Fail2ban"]
-        end
-
-        subgraph RUN["Services conteneurisés"]
-            NGX["Nginx<br/><i>reverse proxy + TLS</i>"]
-            PHP["PHP-FPM / Laravel"]
-            SQL["MySQL 8"]
-            RDS["Redis"]
-            APP["Application métier"]
-        end
-
-        subgraph OBS["Supervision"]
-            PRM["Prometheus"]
-            GRF["Grafana"]
-            ALM["Alertmanager"]
-        end
-    end
-
-    TF -->|"crée l'instance,<br/>l'IP et la clé SSH"| SRV
-    AN -->|"14 tâches<br/>idempotentes"| SRV
-    IP --> SRV
+    TF --> SRV
+    AN --> SRV
     SRV --> SEC
-    SRV --> RUN
-    OBS -.->|"scrape les métriques"| RUN
-    ALM -.->|"alertes sur seuils"| OBS
+    SRV --> DCK
+    DCK -.-> APP
 ```
 
 ---
@@ -73,7 +55,7 @@ flowchart TB
 | **Reproductibilité** | dépend de qui le fait | identique à chaque exécution |
 | **Accès par mot de passe** | activé par défaut | **supprimé** — clé SSH uniquement |
 | **Surface d'exposition** | tous les ports ouverts | **3 ports** (22 / 80 / 443) |
-| **Attaques par force brute** | non filtrées | bloquées par Fail2ban |
+| **Attaques par force brute** | non filtrées | filtrées par Fail2ban |
 | **Secrets dans le dépôt** | risque classique | `.tfvars`, `.env`, `tfstate` exclus par `.gitignore` |
 
 ---
@@ -101,10 +83,12 @@ locadjelo-infra/
 └── .gitignore                  # Exclusion stricte des secrets et du tfstate
 ```
 
-> **Périmètre.** Ce dépôt contient la couche **provisionnement + configuration système**.
-> Le déploiement applicatif (conteneurs, orchestration K3s, stack de supervision) a été
-> réalisé sur le serveur de production et sera progressivement versionné ici — voir
-> [Feuille de route](#feuille-de-route).
+> **Périmètre.** Ce dépôt couvre la couche **infrastructure et système** : création des
+> ressources cloud, configuration du serveur, durcissement.
+> La couche **applicative** — image Docker multi-stage, manifests Kubernetes, pipeline
+> CI/CD GitHub Actions, stack Prometheus / Grafana / Alertmanager — vit dans le dépôt
+> [locadjelo-app](https://github.com/Djelodev/locadjelo-app). Cette séparation est
+> volontaire : le cycle de vie d'une infrastructure n'est pas celui d'une application.
 
 ---
 
@@ -161,6 +145,8 @@ ansible-playbook -i inventory.ini playbook.yml
 ```
 
 Le serveur est prêt : à jour, Docker installé, pare-feu actif, SSH durci.
+Le déploiement applicatif prend le relais depuis
+[locadjelo-app](https://github.com/Djelodev/locadjelo-app).
 
 ---
 
@@ -189,18 +175,17 @@ pour la configuration d'un serveur Linux exposé sur Internet.
 
 **Pourquoi Scaleway plutôt qu'AWS ou Azure ?**
 Cloud souverain européen, hébergement en France, tarification lisible et provider Terraform
-complet. Sur un projet de production réelle avec un budget contraint, le rapport
-maîtrise/coût était le meilleur.
+complet. Sur un projet à budget contraint, le rapport maîtrise/coût était le meilleur.
 
 **Pourquoi séparer Terraform et Ansible ?**
 Chacun son domaine. Terraform gère l'état de l'infrastructure — ce qui existe. Ansible gère
 l'état du système — ce qui est configuré dessus. Mélanger les deux rend le `terraform destroy`
 imprévisible et la configuration difficile à rejouer.
 
-**Pourquoi K3s plutôt que Kubernetes complet ?**
-Une distribution Kubernetes certifiée, en un binaire, sur un serveur unique. Toute la
-sémantique K8s sans l'empreinte mémoire d'un cluster complet — le bon compromis pour une
-production de cette taille.
+**Pourquoi séparer ce dépôt de l'applicatif ?**
+Une infrastructure change rarement, une application change en continu. Les mélanger, c'est
+imposer le cycle de vie de l'un à l'autre — et rendre impossible de rejouer l'infrastructure
+sans toucher au code métier.
 
 **Pourquoi des tâches idempotentes ?**
 Le playbook doit pouvoir être rejoué à tout moment sans casser l'existant. C'est ce qui
@@ -210,20 +195,21 @@ transforme un script de déploiement en outil d'exploitation.
 
 ## Feuille de route
 
-- [ ] Versionner les manifests des services conteneurisés
-- [ ] Versionner la stack de supervision (Prometheus, Grafana, Alertmanager)
-- [ ] Pipeline CI/CD GitHub Actions : Terraform puis Ansible à chaque push
-- [ ] Migration vers GitOps (ArgoCD) — passage d'un modèle push à un modèle pull
-- [ ] Scan de vulnérabilités des images dans la CI (Trivy)
+- [ ] Pipeline CI/CD sur ce dépôt : `terraform plan` en pull request, `apply` sur `main`
+- [ ] Backend Terraform distant avec verrouillage d'état
+- [ ] Configuration explicite de Fail2ban (`jail.local`) plutôt que l'installation seule
+- [ ] Rôles Ansible et `ansible-lint` en intégration continue
 - [ ] Chiffrement des secrets versionnés (SOPS)
-- [ ] Définition de SLO et alerting sur budget d'erreur
+- [ ] Migration du déploiement applicatif vers GitOps (ArgoCD) — modèle pull
+- [ ] Scan de vulnérabilités des images dans la chaîne de build (Trivy)
+- [ ] Définition de SLO et alerting sur budget d'erreur plutôt que sur seuils système
 - [ ] Runbooks d'incident et postmortems
 
 ---
 
 ## Auteur
 
-**Ange IRIE BI** - Master 1 Systèmes, Réseaux & Cloud Computing (ESGI Toulouse)
+**Ange IRIE BI** — Master 1 Systèmes, Réseaux & Cloud Computing (ESGI Toulouse)
 Recherche une alternance de 2 ans en Cloud / DevOps / Systèmes à partir de septembre 2026.
 
 [LinkedIn](https://linkedin.com/in/angeiriebi) · [GitHub](https://github.com/Djelodev) · iriebiange01@gmail.com
